@@ -1,0 +1,365 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ContentStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum InquiryStatus {
+  NEW
+  IN_REVIEW
+  CONTACTED
+  ARCHIVED
+}
+
+enum MenuLocation {
+  HEADER_PRIMARY
+  FOOTER_COMPANY
+  FOOTER_LEGAL
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique @db.VarChar(60)
+  description String?          @db.VarChar(255)
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique @db.VarChar(100)
+  description String?          @db.VarChar(255)
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model User {
+  id             String         @id @default(cuid())
+  name           String         @db.VarChar(120)
+  email          String         @unique @db.VarChar(191)
+  passwordHash   String         @db.VarChar(255)
+  isActive       Boolean        @default(true)
+  roleId         String
+  role           Role           @relation(fields: [roleId], references: [id])
+  sessions       Session[]
+  blogPosts      BlogPost[]
+  authoredPages  Page[]         @relation("PageAuthor")
+  editedPages    Page[]         @relation("PageEditor")
+  mediaAssets    MediaAsset[]
+  revisions      Revision[]
+  activityLogs   ActivityLog[]
+  inquiryNotes   InquiryNote[]
+  deletedAt      DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([deletedAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique @db.VarChar(128)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ipAddress String?  @db.VarChar(64)
+  userAgent String?  @db.VarChar(255)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model MediaAsset {
+  id               String          @id @default(cuid())
+  filename         String          @db.VarChar(255)
+  title            String?         @db.VarChar(255)
+  mimeType         String          @db.VarChar(100)
+  resourceType     String          @default("image") @db.VarChar(30)
+  sizeBytes        Int
+  url              String          @db.VarChar(500)
+  storageProvider  String          @default("cloudinary") @db.VarChar(40)
+  providerPublicId String?         @db.VarChar(255)
+  altText          String?         @db.VarChar(255)
+  caption          String?         @db.VarChar(500)
+  description      String?         @db.Text
+  width            Int?
+  height           Int?
+  variantsJson     Json?
+  uploadedById     String?
+  uploadedBy       User?           @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  blogPosts        BlogPost[]
+  portfolioItems   PortfolioItem[]
+  seoOgImages      SeoMetadata[]
+  deletedAt        DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([deletedAt])
+  @@index([resourceType, deletedAt])
+}
+
+model SeoMetadata {
+  id              String         @id @default(cuid())
+  metaTitle       String?        @db.VarChar(160)
+  metaDescription String?        @db.VarChar(320)
+  canonicalUrl    String?        @db.VarChar(500)
+  ogTitle         String?        @db.VarChar(160)
+  ogDescription   String?        @db.VarChar(320)
+  ogImageUrl      String?        @db.VarChar(500)
+  ogImageId       String?
+  ogImage         MediaAsset?    @relation(fields: [ogImageId], references: [id], onDelete: SetNull)
+  noIndex         Boolean        @default(false)
+  page            Page?
+  service         Service?
+  portfolioItem   PortfolioItem?
+  blogPost        BlogPost?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+}
+
+model Page {
+  id               String        @id @default(cuid())
+  slug             String        @unique @db.VarChar(191)
+  title            String        @db.VarChar(191)
+  excerpt          String?       @db.Text
+  content          String?       @db.LongText
+  featuredImageUrl String?       @db.VarChar(500)
+  status           ContentStatus @default(DRAFT)
+  template         String        @default("default") @db.VarChar(60)
+  blocks           PageBlock[]
+  seoId            String?       @unique
+  seo              SeoMetadata?  @relation(fields: [seoId], references: [id], onDelete: SetNull)
+  authorId         String?
+  author           User?         @relation("PageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  lastEditorId     String?
+  lastEditor       User?         @relation("PageEditor", fields: [lastEditorId], references: [id], onDelete: SetNull)
+  scheduledAt      DateTime?
+  publishedAt      DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([status, deletedAt])
+  @@index([authorId])
+}
+
+model PageBlock {
+  id            String   @id @default(cuid())
+  pageId        String
+  page          Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  type          String   @db.VarChar(80)
+  schemaVersion Int      @default(1)
+  sortOrder     Int
+  isVisible     Boolean  @default(true)
+  propsJson     Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([pageId, sortOrder])
+}
+
+model Service {
+  id               String           @id @default(cuid())
+  slug             String           @unique @db.VarChar(191)
+  number           String           @db.VarChar(10)
+  title            String           @db.VarChar(191)
+  shortTitle       String           @db.VarChar(120)
+  category         String           @db.VarChar(100)
+  filterCategory   String           @db.VarChar(100)
+  cardTheme        String           @default("navy") @db.VarChar(40)
+  summary          String           @db.Text
+  overview         String           @db.Text
+  detailsJson      Json
+  status           ContentStatus    @default(PUBLISHED)
+  sortOrder        Int              @default(0)
+  seoId            String?          @unique
+  seo              SeoMetadata?     @relation(fields: [seoId], references: [id], onDelete: SetNull)
+  contactInquiries ContactInquiry[]
+  deletedAt        DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([status, deletedAt, sortOrder])
+}
+
+model PortfolioItem {
+  id            String        @id @default(cuid())
+  slug          String        @unique @db.VarChar(191)
+  slotLabel     String        @db.VarChar(120)
+  title         String        @db.VarChar(191)
+  category      String        @db.VarChar(100)
+  summary       String        @db.Text
+  challenge     String        @db.Text
+  approach      String        @db.Text
+  deliverables  Json
+  isPlaceholder Boolean       @default(true)
+  status        ContentStatus @default(PUBLISHED)
+  coverImageId  String?
+  coverImage    MediaAsset?   @relation(fields: [coverImageId], references: [id], onDelete: SetNull)
+  seoId         String?       @unique
+  seo           SeoMetadata?  @relation(fields: [seoId], references: [id], onDelete: SetNull)
+  publishedAt   DateTime?
+  deletedAt     DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([status, deletedAt])
+}
+
+model BlogPost {
+  id              String         @id @default(cuid())
+  slug            String         @unique @db.VarChar(191)
+  title           String         @db.VarChar(191)
+  summary         String         @db.Text
+  contentJson     Json
+  status          ContentStatus  @default(DRAFT)
+  isPlaceholder   Boolean        @default(false)
+  authorId        String?
+  author          User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  featuredImageId String?
+  featuredImage   MediaAsset?    @relation(fields: [featuredImageId], references: [id], onDelete: SetNull)
+  seoId           String?        @unique
+  seo             SeoMetadata?   @relation(fields: [seoId], references: [id], onDelete: SetNull)
+  categories      PostCategory[]
+  tags            PostTag[]
+  publishedAt     DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([status, deletedAt, publishedAt])
+}
+
+model Category {
+  id    String         @id @default(cuid())
+  slug  String         @unique @db.VarChar(120)
+  name  String         @db.VarChar(120)
+  posts PostCategory[]
+}
+
+model Tag {
+  id    String    @id @default(cuid())
+  slug  String    @unique @db.VarChar(120)
+  name  String    @db.VarChar(120)
+  posts PostTag[]
+}
+
+model PostCategory {
+  postId     String
+  categoryId String
+  post       BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([postId, categoryId])
+}
+
+model PostTag {
+  postId String
+  tagId  String
+  post   BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag    Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+}
+
+model Menu {
+  id        String       @id @default(cuid())
+  location  MenuLocation @unique
+  title     String       @db.VarChar(120)
+  items     MenuItem[]
+  updatedAt DateTime     @updatedAt
+}
+
+model MenuItem {
+  id        String     @id @default(cuid())
+  menuId    String
+  menu      Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    MenuItem?  @relation("MenuHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children  MenuItem[] @relation("MenuHierarchy")
+  label     String     @db.VarChar(120)
+  href      String     @db.VarChar(255)
+  sortOrder Int        @default(0)
+  isVisible Boolean    @default(true)
+
+  @@index([menuId, sortOrder])
+}
+
+model SiteSetting {
+  key       String   @id @db.VarChar(120)
+  groupName String   @db.VarChar(60)
+  valueJson Json
+  updatedAt DateTime @updatedAt
+}
+
+model ContactInquiry {
+  id        String        @id @default(cuid())
+  name      String        @db.VarChar(120)
+  email     String        @db.VarChar(191)
+  company   String?       @db.VarChar(191)
+  serviceId String?
+  service   Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  message   String        @db.Text
+  status    InquiryStatus @default(NEW)
+  notes     InquiryNote[]
+  deletedAt DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([status, deletedAt, createdAt])
+}
+
+model InquiryNote {
+  id        String         @id @default(cuid())
+  inquiryId String
+  inquiry   ContactInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?          @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String         @db.Text
+  createdAt DateTime       @default(now())
+}
+
+model Revision {
+  id           String   @id @default(cuid())
+  entityType   String   @db.VarChar(60)
+  entityId     String   @db.VarChar(64)
+  snapshotJson Json
+  authorId     String?
+  author       User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+}
+
+model ActivityLog {
+  id           String   @id @default(cuid())
+  actorId      String?
+  actor        User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action       String   @db.VarChar(100)
+  entityType   String   @db.VarChar(60)
+  entityId     String?  @db.VarChar(64)
+  metadataJson Json?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}

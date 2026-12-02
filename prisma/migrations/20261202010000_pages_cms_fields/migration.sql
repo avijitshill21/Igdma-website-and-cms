@@ -1,0 +1,27 @@
+-- Add SCHEDULED to ContentStatus enums across content tables
+ALTER TABLE `Page`
+  MODIFY `status` ENUM('DRAFT', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED') NOT NULL DEFAULT 'DRAFT',
+  ADD COLUMN `excerpt` TEXT NULL,
+  ADD COLUMN `content` LONGTEXT NULL,
+  ADD COLUMN `featuredImageUrl` VARCHAR(500) NULL,
+  ADD COLUMN `authorId` VARCHAR(191) NULL,
+  ADD COLUMN `scheduledAt` DATETIME(3) NULL;
+
+ALTER TABLE `Service`
+  MODIFY `status` ENUM('DRAFT', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED') NOT NULL DEFAULT 'PUBLISHED';
+
+ALTER TABLE `PortfolioItem`
+  MODIFY `status` ENUM('DRAFT', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED') NOT NULL DEFAULT 'PUBLISHED';
+
+ALTER TABLE `BlogPost`
+  MODIFY `status` ENUM('DRAFT', 'SCHEDULED', 'PUBLISHED', 'ARCHIVED') NOT NULL DEFAULT 'DRAFT';
+
+-- Add ogImageUrl to SeoMetadata
+ALTER TABLE `SeoMetadata`
+  ADD COLUMN `ogImageUrl` VARCHAR(500) NULL;
+
+-- Add author relation and index on Page
+CREATE INDEX `Page_authorId_idx` ON `Page`(`authorId`);
+
+ALTER TABLE `Page`
+  ADD CONSTRAINT `Page_authorId_fkey` FOREIGN KEY (`authorId`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;

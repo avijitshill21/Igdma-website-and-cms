@@ -1,0 +1,61 @@
+import { NextResponse } from "next/server";
+import { requirePermission } from "@/server/auth/guards";
+import {
+  getFooterSettings,
+  saveFooterSettings,
+} from "@/server/services/navigation-service";
+import { footerSettingsSchema } from "@/server/validators/navigation";
+
+export async function GET() {
+  try {
+    await requirePermission("menus:manage");
+    const result = await getFooterSettings();
+    return NextResponse.json(result);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to load footer.";
+    const status = message.startsWith("Unauthorized")
+      ? 401
+      : message.startsWith("Forbidden")
+        ? 403
+        : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const admin = await requirePermission("menus:manage");
+
+    if (!process.env.DATABASE_URL) {
+      return NextResponse.json(
+        { error: "Database is not configured. Configure DATABASE_URL first." },
+        { status: 503 }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+    const parsed = footerSettingsSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error: "Validation failed. Check footer headings, links, and URLs.",
+          issues: parsed.error.flatten(),
+        },
+        { status: 400 }
+      );
+    }
+
+    const settings = await saveFooterSettings(parsed.data, admin.userId);
+    return NextResponse.json({ settings });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to save footer.";
+    const status = message.startsWith("Unauthorized")
+      ? 401
+      : message.startsWith("Forbidden")
+        ? 403
+        : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}
